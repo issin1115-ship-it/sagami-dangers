@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>相模デンジャーズ チーム管理（Supabase連携版）</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #154360;
+      --primary-light: #eaf2f8;
+      --yes: #1e8449;
+      --yes-bg: #eafaf1;
+      --no: #c0392b;
+      --no-bg: #fdedec;
+      --maybe: #b7950b;
+      --maybe-bg: #fef9e7;
+      --pending: #6b7280;
+      --pending-bg: #f3f4f6;
+      --border: #dce3ea;
+      --text: #1f2937;
+      --ink-strong: #111827;
+      --muted: #6b7280;
+      --admin-border: #f59e0b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: linear-gradient(135deg, #0f2c42, #1b4f72);
+      color: #fff;
+      padding: 14px 20px 0;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    }
+
+    body.is-admin-mode header {
+      background: linear-gradient(135deg, #451a03, #92400e);
+    }
+
+    .header-top {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .team-title {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    .role-badge, .sync-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+    }
+
+    .role-badge.admin {
+      background: #fbbf24;
+      color: #111827;
+    }
+
+    .sync-badge.connected {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .tab-bar {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 10px 10px 0 0;
+      background: rgba(255, 255, 255, 0.14);
+      color: rgba(255, 255, 255, 0.85);
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--bg);
+      color: var(--primary);
+    }
+
+    body.is-admin-mode .tab-btn.active {
+      color: #92400e;
+    }
+
+    main {
+      max-width: 1180px;
+      margin: 20px auto;
+      padding: 0 16px 48px;
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+      margin-bottom: 16px;
+    }
+
+    body.is-admin-mode .card {
+      border-color: var(--admin-border);
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--ink-strong);
+    }
+
+    .btn {
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink-strong);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    body.is-admin-mode .btn-primary { background: #b45309; border-color: #b45309; }
+    .btn-success { background: var(--yes); border-color: var(--yes); color: #fff; }
+    .btn-warning { background: #fbbf24; border-color: #f59e0b; color: #111827; }
+    .btn-danger { background: #fff; border-color: #f5b7b1; color: var(--no); }
+    .btn-sm { padding: 5px 9px; font-size: 0.78rem; }
+
+    .game-selector-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+    .game-pill {
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink-strong);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .game-pill.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    body.is-admin-mode .game-pill.active { background: #b45309; border-color: #b45309; }
+
+    .add-game-form {
+      display: none;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) auto;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--admin-border);
+    }
+    body.is-admin-mode .add-game-form { display: grid; }
+    .add-game-form input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      font-size: 0.88rem;
+    }
+
+    .status-msg {
+      margin-top: 8px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--yes);
+      min-height: 20px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 640px) { .summary-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .summary-box {
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      text-align: center;
+    }
+    .summary-box.yes { background: var(--yes-bg); border-color: #a9dfbf; color: var(--yes); }
+    .summary-box.no { background: var(--no-bg); border-color: #f5b7b1; color: var(--no); }
+    .summary-box.maybe { background: var(--maybe-bg); border-color: #f9e79f; color: var(--maybe); }
+    .summary-box.pending { background: var(--pending-bg); border-color: #d1d5db; color: var(--pending); }
+    .summary-label { font-size: 0.78rem; font-weight: 700; }
+    .summary-count { font-size: 1.45rem; font-weight: 800; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.4fr 0.92fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+    .player-list, .order-list, .member-manage-list, .ranking-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .player-row {
+      display: grid;
+      grid-template-columns: 84px auto 1fr;
+      gap: 10px;
+      align-items: center;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fafbfd;
+    }
+    @media (max-width: 640px) { .player-row { grid-template-columns: 1fr; } }
+
+    .player-name { font-weight: 700; color: var(--ink-strong); }
+    .status-btns { display: flex; gap: 5px; flex-wrap: wrap; }
+    .st-btn {
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--muted);
+    }
+    .st-btn.active-attending { background: var(--yes); border-color: var(--yes); color: #fff; }
+    .st-btn.active-absent { background: var(--no); border-color: var(--no); color: #fff; }
+    .st-btn.active-undecided { background: var(--maybe); border-color: var(--maybe); color: #fff; }
+    .st-btn.active-pending { background: var(--pending); border-color: var(--pending); color: #fff; }
+
+    .comment-input {
+      width: 100%;
+      padding: 6px 9px;
+      border-radius: 7px;
+      border: 1px solid #cbd5e1;
+      font-size: 0.85rem;
+    }
+
+    .order-toolbar, .add-member-bar, .ranking-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .order-row {
+      display: grid;
+      grid-template-columns: 42px 1fr 122px auto;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      background: #fff;
+    }
+
+    .order-num {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--primary-light);
+      color: var(--ink-strong);
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .order-row select, .order-toolbar select, .add-member-bar input {
+      padding: 7px 8px;
+      border-radius: 7px;
+      border: 1px solid #9ca3af;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--ink-strong);
+      background: #fff;
+    }
+
+    .add-member-bar input { flex: 1 1 200px; }
+    .row-actions { display: flex; gap: 4px; }
+
+    .member-manage-row {
+      display: grid;
+      grid-template-columns: 36px 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fafbfd;
+    }
+
+    .member-edit-input {
+      width: 100%;
+      padding: 6px 9px;
+      border-radius: 7px;
+      border: 1px solid #cbd5e1;
+      font-weight: 700;
+    }
+
+    .stat-entry-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .stat-field label {
+      display: block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .stat-field input, .stat-field select {
+      width: 100%;
+      padding: 7px 8px;
+      border-radius: 7px;
+      border: 1px solid #cbd5e1;
+      font-weight: 700;
+    }
+
+    .rank-pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .rank-pill.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+    .ranking-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fafbfd;
+      font-weight: 700;
+    }
+
+    .table-wrap { overflow-x: auto; }
+    table.stats-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+    table.stats-table th, table.stats-table td {
+      padding: 8px 9px;
+      border-bottom: 1px solid var(--border);
+      text-align: right;
+      white-space: nowrap;
+    }
+    table.stats-table th:first-child, table.stats-table td:first-child { text-align: left; font-weight: 700; }
+    table.stats-table th { background: #f1f5f9; font-size: 0.78rem; }
+
+    .csv-box, textarea.line-box {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82rem;
+      resize: vertical;
+    }
+    .csv-box { min-height: 120px; }
+    textarea.line-box { min-height: 280px; background: #f8fafc; }
+
+    .copy-feedback {
+      font-size: 0.82rem;
+      color: var(--yes);
+      font-weight: 700;
+      min-height: 20px;
+      margin-top: 6px;
+    }
+    .game-info-line { font-size: 0.88rem; color: var(--muted); margin-bottom: 12px; }
+    .hint { font-size: 0.8rem; color: var(--muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <h1 class="team-title">相模デンジャーズ｜チーム管理</h1>
+        <span id="roleBadge" class="role-badge">一般メンバー表示</span>
+        <span id="syncBadge" class="sync-badge">ローカル保存モード</span>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-sm" id="refreshCloudBtn">クラウド再読込</button>
+        <button type="button" class="btn btn-sm btn-warning" id="adminToggleBtn">管理者モード切替</button>
+        <button type="button" class="btn btn-sm" id="resetDataBtn">初期サンプルに戻す</button>
+      </div>
+    </div>
+    <nav class="tab-bar" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="attendance" role="tab">出欠管理</button>
+      <button type="button" class="tab-btn" data-tab="order" role="tab">オーダー作成</button>
+      <button type="button" class="tab-btn" data-tab="members" role="tab">メンバー一覧</button>
+      <button type="button" class="tab-btn" data-tab="stats" role="tab">成績管理</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">対象試合・イベント</h2>
+        <span id="gameCountLabel" style="font-size:0.85rem;color:var(--muted);"></span>
+      </div>
+      <div id="gamePills" class="game-selector-bar"></div>
+      <div id="addGameBox" class="add-game-form">
+        <input type="date" id="newGameDate" />
+        <input type="text" id="newGameTitle" placeholder="試合名・対戦相手" />
+        <input type="text" id="newGameLocation" placeholder="場所・集合時間" />
+        <input type="text" id="newGameDeadline" placeholder="回答期限" />
+        <button type="button" class="btn btn-primary" id="addGameBtn">＋ 試合を追加</button>
+      </div>
+      <div id="formStatusMsg" class="status-msg"></div>
+    </section>
+
+    <div id="panel-attendance" class="tab-panel active">
+      <div class="grid">
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title" id="attGameHeading">出欠状況</h2>
+          </div>
+          <div id="attGameMeta" class="game-info-line"></div>
+          <div class="summary-grid">
+            <div class="summary-box yes"><div class="summary-label">出席</div><div class="summary-count" id="countAttending">0</div></div>
+            <div class="summary-box no"><div class="summary-label">欠席</div><div class="summary-count" id="countAbsent">0</div></div>
+            <div class="summary-box maybe"><div class="summary-label">未定</div><div class="summary-count" id="countUndecided">0</div></div>
+            <div class="summary-box pending"><div class="summary-label">未回答</div><div class="summary-count" id="countPending">0</div></div>
+          </div>
+          <div id="playerList" class="player-list"></div>
+        </section>
+        <aside class="card">
+          <div class="card-header">
+            <h2 class="card-title">出欠 LINE共有用テキスト</h2>
+            <button type="button" class="btn btn-sm btn-success" id="copyAttBtn">コピー</button>
+          </div>
+          <textarea id="attLineOutput" class="line-box" readonly></textarea>
+          <div id="attCopyFeedback" class="copy-feedback"></div>
+        </aside>
+      </div>
+    </div>
+
+    <div id="panel-order" class="tab-panel">
+      <div class="grid">
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title" id="orderGameHeading">スタメン</h2>
+            <div>
+              <button type="button" class="btn btn-sm" id="autoFillAttBtn">出席者から自動セット</button>
+              <button type="button" class="btn btn-sm" id="clearOrderBtn">クリア</button>
+            </div>
+          </div>
+          <div class="order-toolbar">
+            <select id="dhMode">
+              <option value="no-dh">DHなし（9人制）</option>
+              <option value="with-dh">DHあり（10人表示可）</option>
+            </select>
+            <span id="attPoolHint" style="font-size:0.84rem;font-weight:600;"></span>
+          </div>
+          <div id="orderList" class="order-list"></div>
+        </section>
+        <aside class="card">
+          <div class="card-header">
+            <h2 class="card-title">オーダー LINE共有用テキスト</h2>
+            <button type="button" class="btn btn-sm btn-success" id="copyOrderBtn">コピー</button>
+          </div>
+          <textarea id="orderLineOutput" class="line-box" readonly></textarea>
+          <div id="orderCopyFeedback" class="copy-feedback"></div>
+        </aside>
+      </div>
+    </div>
+
+    <div id="panel-members" class="tab-panel">
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">チームメンバー一覧（<span id="memberCountLabel">0</span>名）</h2>
+        </div>
+        <div class="add-member-bar">
+          <input type="text" id="newMemberName" placeholder="新しいメンバー名を入力" />
+          <button type="button" class="btn btn-primary" id="addMemberBtn">＋ メンバーを追加</button>
+        </div>
+        <div id="memberManageList" class="member-manage-list"></div>
+      </section>
+    </div>
+
+    <div id="panel-stats" class="tab-panel">
+      <div class="grid">
+        <div>
+          <section class="card">
+            <div class="card-header">
+              <h2 class="card-title">試合ごとの打撃成績入力</h2>
+              <span id="statGameLabel" style="font-size:0.82rem;color:var(--muted);"></span>
+            </div>
+            <div class="stat-entry-grid">
+              <div class="stat-field"><label>選手</label><select id="statPlayerSelect"></select></div>
+              <div class="stat-field"><label>打席</label><input type="number" id="statPA" min="0" value="0" /></div>
+              <div class="stat-field"><label>打数</label><input type="number" id="statAB" min="0" value="0" /></div>
+              <div class="stat-field"><label>安打</label><input type="number" id="statH" min="0" value="0" /></div>
+              <div class="stat-field"><label>二塁打</label><input type="number" id="stat2B" min="0" value="0" /></div>
+              <div class="stat-field"><label>三塁打</label><input type="number" id="stat3B" min="0" value="0" /></div>
+              <div class="stat-field"><label>本塁打</label><input type="number" id="statHR" min="0" value="0" /></div>
+              <div class="stat-field"><label>四死球</label><input type="number" id="statBB" min="0" value="0" /></div>
+              <div class="stat-field"><label>打点</label><input type="number" id="statRBI" min="0" value="0" /></div>
+              <div class="stat-field"><label>盗塁</label><input type="number" id="statSB" min="0" value="0" /></div>
+            </div>
+            <button type="button" class="btn btn-primary" id="saveStatBtn">この試合の成績を保存</button>
+            <div id="statFeedback" class="status-msg"></div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2 class="card-title">通算打撃成績一覧</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="stats-table">
+                <thead>
+                  <tr>
+                    <th>選手</th><th>試</th><th>打席</th><th>打数</th><th>安打</th><th>本</th><th>打点</th><th>盗</th><th>打率</th><th>OPS</th>
+                  </tr>
+                </thead>
+                <tbody id="statsTableBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <div>
+          <section class="card">
+            <div class="card-header"><h2 class="card-title">ランキング</h2></div>
+            <div class="ranking-tabs">
+              <button type="button" class="rank-pill active" data-rank="ops">OPS</button>
+              <button type="button" class="rank-pill" data-rank="avg">打率</button>
+              <button type="button" class="rank-pill" data-rank="hr">本塁打</button>
+              <button type="button" class="rank-pill" data-rank="sb">盗塁</button>
+            </div>
+            <div id="rankingList" class="ranking-list"></div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2 class="card-title">「試合ごと」シート形式CSV取込</h2>
+              <button type="button" class="btn btn-sm btn-primary" id="importCsvBtn">CSV取込</button>
+            </div>
+            <textarea id="statCsvInput" class="csv-box" placeholder="日付,名前,打席,打数,安打,二塁打,三塁打,本塁打,四死球,打点,盗塁"></textarea>
+            <p class="hint">※ 列順：<code>日付,名前,打席,打数,安打,二塁打,三塁打,本塁打,四死球,打点,盗塁</code></p>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+  <script>
+    const SUPABASE_URL = "https://xkqymtpqbgcsbcysyrll.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhrcXltdHBxYmdjc2JjeXN5cmxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5MzgzMjUsImV4cCI6MjExMTUxNDMyNX0.V9b1jeyK9oItx9M8pBThUSK-gpS5IIk9IaxCaFiHqJA";
+
+    const STORAGE_KEY = "sagami_dangers_team_app_supabase_v2";
+    const ADMIN_PIN = "1234";
+
+    const DEFAULT_PLAYERS = [
+      "田村", "守屋好", "大図", "山田", "人見", "飯沼",
+      "糸谷", "大島", "岸", "木村", "長谷川", "佐藤",
+      "巽", "水谷", "守屋蓮", "吉田", "和田"
+    ];
+    const POSITIONS = ["", "投", "捕", "一", "二", "三", "遊", "左", "中", "右", "DH"];
+    const STATUS_LABELS = { attending: "出席", absent: "欠席", undecided: "未定", pending: "未回答" };
+
+    const isSupabaseConfigured =
+      SUPABASE_URL &&
+      SUPABASE_ANON_KEY &&
+      !SUPABASE_ANON_KEY.includes("ここに_") &&
+      window.supabase &&
+      typeof window.supabase.createClient === "function";
+
+    const sbClient = isSupabaseConfigured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+    function createDefaultAttendance(players = DEFAULT_PLAYERS) {
+      const map = {};
+      players.forEach((n) => { map[n] = { status: "pending", comment: "" }; });
+      return map;
+    }
+
+    function createDefaultLineup(dhMode = "no-dh") {
+      const len = dhMode === "with-dh" ? 10 : 9;
+      return Array.from({ length: len }, (_, i) => ({ player: "", pos: i === 9 ? "DH" : "" }));
+    }
+
+    function buildStatLog({ id, date, player, pa, ab, h, d2, t3, hr, bb, rbi, sb }) {
+      const hitsTotal = Math.max(0, Number(h) || 0);
+      const doubles = Math.max(0, Number(d2) || 0);
+      const triples = Math.max(0, Number(t3) || 0);
+      const homers = Math.max(0, Number(hr) || 0);
+      const singles = Math.max(0, hitsTotal - doubles - triples - homers);
+      return {
+        id: id || ("s-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7)),
+        date: date || "",
+        player,
+        pa: Math.max(0, Number(pa) || 0),
+        ab: Math.max(0, Number(ab) || 0),
+        s1: singles,
+        d2: doubles,
+        t3: triples,
+        hr: homers,
+        bb: Math.max(0, Number(bb) || 0),
+        rbi: Math.max(0, Number(rbi) || 0),
+        sb: Math.max(0, Number(sb) || 0)
+      };
+    }
+
+    function createDefaultState() {
+      const players = [...DEFAULT_PLAYERS];
+      const g1Att = createDefaultAttendance(players);
+      ["田村", "守屋好", "大図", "山田", "人見", "飯沼", "糸谷", "大島", "岸"].forEach((n) => {
+        g1Att[n] = { status: "attending", comment: "" };
+      });
+      return {
+        isAdmin: false,
+        activeTab: "attendance",
+        activeRankMetric: "ops",
+        selectedGameId: "game-1",
+        players,
+        statLogs: [],
+        games: [{
+          id: "game-1",
+          date: "2027-01-03",
+          title: "新春練習試合 vs 〇〇クラブ",
+          location: "相模川グラウンド 8:00集合",
+          deadline: "12/30(水) 21:00まで",
+          dhMode: "no-dh",
+          attendance: g1Att,
+          lineup: createDefaultLineup("no-dh")
+        }]
+      };
+    }
+
+    function loadLocalState() {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.games) && parsed.games.length > 0) {
+            return { ...createDefaultState(), ...parsed, isAdmin: false };
+          }
+        }
+      } catch (e) {}
+      return createDefaultState();
+    }
+
+    let state = loadLocalState();
+    function saveLocalState() {
+      try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function setSyncBadge(text, connected = false) {
+      const badge = document.getElementById("syncBadge");
+      if (!badge) return;
+      badge.textContent = text;
+      badge.classList.toggle("connected", connected);
+    }
+
+    async function loadFromSupabase() {
+      if (!sbClient) {
+        setSyncBadge("ローカル保存モード（anonキー未設定）", false);
+        return;
+      }
+      setSyncBadge("Supabase読込中...", false);
+      try {
+        const [playersRes, gamesRes, attRes, statsRes] = await Promise.all([
+          sbClient.from("players").select("*").order("sort_order", { ascending: true }),
+          sbClient.from("games").select("*").order("game_date", { ascending: true }),
+          sbClient.from("attendance").select("*"),
+          sbClient.from("batting_stats").select("*").order("game_date", { ascending: true })
+        ]);
+        if (playersRes.error) throw playersRes.error;
+        if (gamesRes.error) throw gamesRes.error;
+        if (attRes.error) throw attRes.error;
+        if (statsRes.error) throw statsRes.error;
+
+        if (playersRes.data && playersRes.data.length > 0) {
+          state.players = playersRes.data.map((r) => r.name);
+        }
+        if (gamesRes.data && gamesRes.data.length > 0) {
+          const attByGame = {};
+          (attRes.data || []).forEach((row) => {
+            if (!attByGame[row.game_id]) attByGame[row.game_id] = {};
+            attByGame[row.game_id][row.player_name] = { status: row.status || "pending", comment: row.comment || "" };
+          });
+          state.games = gamesRes.data.map((g) => ({
+            id: g.id,
+            date: g.game_date,
+            title: g.title,
+            location: g.location || "",
+            deadline: g.deadline || "",
+            dhMode: g.dh_mode || "no-dh",
+            lineup: Array.isArray(g.lineup) ? g.lineup : createDefaultLineup(g.dh_mode || "no-dh"),
+            attendance: { ...createDefaultAttendance(state.players), ...(attByGame[g.id] || {}) }
+          }));
+          if (!state.games.some((g) => g.id === state.selectedGameId)) {
+            state.selectedGameId = state.games[0].id;
+          }
+        }
+        if (statsRes.data) {
+          state.statLogs = statsRes.data.map((s) => ({
+            id: s.id, date: s.game_date, player: s.player_name,
+            pa: s.pa || 0, ab: s.ab || 0, s1: s.s1 || 0, d2: s.d2 || 0, t3: s.t3 || 0,
+            hr: s.hr || 0, bb: s.bb || 0, rbi: s.rbi || 0, sb: s.sb || 0
+          }));
+        }
+        saveLocalState();
+        setSyncBadge("Supabase同期済み", true);
+        render();
+      } catch (err) {
+        console.error(err);
+        setSyncBadge("Supabase接続エラー", false);
+      }
+    }
+
+    async function syncPlayersToSupabase() {
+      saveLocalState();
+      if (!sbClient) return;
+      await sbClient.from("players").delete().neq("name", "__never__");
+      const rows = state.players.map((name, idx) => ({ name, sort_order: idx + 1 }));
+      if (rows.length > 0) await sbClient.from("players").upsert(rows, { onConflict: "name" });
+      setSyncBadge("Supabase同期済み", true);
+    }
+
+    async function syncGameToSupabase(game) {
+      saveLocalState();
+      if (!sbClient) return;
+      await sbClient.from("games").upsert({
+        id: game.id, game_date: game.date, title: game.title,
+        location: game.location || "", deadline: game.deadline || "",
+        dh_mode: game.dhMode || "no-dh", lineup: game.lineup || []
+      }, { onConflict: "id" });
+      setSyncBadge("Supabase同期済み", true);
+    }
+
+    async function syncAttendanceRowToSupabase(gameId, playerName, rec) {
+      saveLocalState();
+      if (!sbClient) return;
+      await sbClient.from("attendance").upsert({
+        game_id: gameId, player_name: playerName,
+        status: rec.status || "pending", comment: rec.comment || "",
+        updated_at: new Date().toISOString()
+      }, { onConflict: "game_id,player_name" });
+      setSyncBadge("Supabase同期済み", true);
+    }
+
+    async function syncStatRowsToSupabase(rows) {
+      saveLocalState();
+      if (!sbClient || !rows.length) return;
+      await sbClient.from("batting_stats").upsert(rows.map((r) => ({
+        id: r.id, game_date: r.date, player_name: r.player,
+        pa: r.pa, ab: r.ab, s1: r.s1, d2: r.d2, t3: r.t3, hr: r.hr, bb: r.bb, rbi: r.rbi, sb: r.sb
+      })), { onConflict: "id" });
+      setSyncBadge("Supabase同期済み", true);
+    }
+
+    function getPlayers() { return state.players; }
+    function getCurrentGame() { return state.games.find((g) => g.id === state.selectedGameId) || state.games[0]; }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      saveLocalState();
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+      ["attendance", "order", "members", "stats"].forEach((t) => {
+        document.getElementById("panel-" + t).classList.toggle("active", t === tabName);
+      });
+      render();
+    }
+
+    function toggleAdminMode() {
+      if (state.isAdmin) {
+        state.isAdmin = false;
+        render();
+        return;
+      }
+      const pin = window.prompt("管理者PINを入力してください（初期PIN: 1234）");
+      if (pin !== null && pin.trim() === ADMIN_PIN) {
+        state.isAdmin = true;
+        render();
+      }
+    }
+
+    function formatRate(val) {
+      if (!Number.isFinite(val) || val <= 0) return ".000";
+      if (val >= 1) return val.toFixed(3);
+      return "." + Math.round(val * 1000).toString().padStart(3, "0");
+    }
+
+    function formatOps(val) {
+      if (!Number.isFinite(val) || val <= 0) return ".000";
+      return val.toFixed(3).replace(/^0/, "");
+    }
+
+    function computeSummaries(players, logs) {
+      const map = {};
+      players.forEach((p) => {
+        map[p] = { player: p, gamesSet: new Set(), pa: 0, ab: 0, s1: 0, d2: 0, t3: 0, hr: 0, bb: 0, rbi: 0, sb: 0 };
+      });
+      (logs || []).forEach((l) => {
+        if (!map[l.player]) map[l.player] = { player: l.player, gamesSet: new Set(), pa: 0, ab: 0, s1: 0, d2: 0, t3: 0, hr: 0, bb: 0, rbi: 0, sb: 0 };
+        const m = map[l.player];
+        if (l.date) m.gamesSet.add(l.date);
+        m.pa += l.pa || 0; m.ab += l.ab || 0; m.s1 += l.s1 || 0; m.d2 += l.d2 || 0;
+        m.t3 += l.t3 || 0; m.hr += l.hr || 0; m.bb += l.bb || 0; m.rbi += l.rbi || 0; m.sb += l.sb || 0;
+      });
+      return Object.values(map).map((d) => {
+        const h = d.s1 + d.d2 + d.t3 + d.hr;
+        const tb = d.s1 + d.d2 * 2 + d.t3 * 3 + d.hr * 4;
+        const avg = d.ab > 0 ? h / d.ab : 0;
+        const obp = (d.ab + d.bb) > 0 ? (h + d.bb) / (d.ab + d.bb) : 0;
+        const slg = d.ab > 0 ? tb / d.ab : 0;
+        return { ...d, gamesCount: d.gamesSet.size, h, avg, ops: obp + slg };
+      });
+    }
+
+    function render() {
+      saveLocalState();
+      document.body.classList.toggle("is-admin-mode", state.isAdmin);
+      document.getElementById("roleBadge").textContent = state.isAdmin ? "管理者モード（編集可）" : "一般メンバー表示";
+      document.getElementById("roleBadge").classList.toggle("admin", state.isAdmin);
+      document.getElementById("adminToggleBtn").textContent = state.isAdmin ? "管理者モード終了" : "管理者モード切替";
+
+      const players = getPlayers();
+      const game = getCurrentGame();
+      document.getElementById("gameCountLabel").textContent = `全${state.games.length}件の予定`;
+
+      const pillsEl = document.getElementById("gamePills");
+      pillsEl.innerHTML = "";
+      state.games.forEach((g) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "game-pill" + (g.id === game.id ? " active" : "");
+        b.textContent = `${g.date}｜${g.title}`;
+        b.onclick = () => { state.selectedGameId = g.id; render(); };
+        pillsEl.appendChild(b);
+      });
+
+      const groups = { attending: [], absent: [], undecided: [], pending: [] };
+      players.forEach((p) => {
+        const rec = game.attendance[p] || { status: "pending", comment: "" };
+        groups[groups[rec.status] ? rec.status : "pending"].push({ name: p, comment: rec.comment || "" });
+      });
+
+      document.getElementById("attGameHeading").textContent = `${game.date}｜${game.title}`;
+      document.getElementById("attGameMeta").textContent = `場所・集合：${game.location || "-"} ／ 期限：${game.deadline || "-"}`;
+      document.getElementById("countAttending").textContent = groups.attending.length;
+      document.getElementById("countAbsent").textContent = groups.absent.length;
+      document.getElementById("countUndecided").textContent = groups.undecided.length;
+      document.getElementById("countPending").textContent = groups.pending.length;
+
+      const listEl = document.getElementById("playerList");
+      listEl.innerHTML = "";
+      players.forEach((p) => {
+        const rec = game.attendance[p] || { status: "pending", comment: "" };
+        const row = document.createElement("div");
+        row.className = "player-row";
+        row.innerHTML = `<div class="player-name">${p}</div>`;
+        const btns = document.createElement("div");
+        btns.className = "status-btns";
+        ["attending", "absent", "undecided", "pending"].forEach((k) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "st-btn" + (rec.status === k ? ` active-${k}` : "");
+          btn.textContent = STATUS_LABELS[k];
+          btn.onclick = async () => {
+            const next = { status: k, comment: rec.comment || "" };
+            game.attendance[p] = next;
+            render();
+            await syncAttendanceRowToSupabase(game.id, p, next);
+          };
+          btns.appendChild(btn);
+        });
+        const cInput = document.createElement("input");
+        cInput.className = "comment-input";
+        cInput.placeholder = "コメント";
+        cInput.value = rec.comment || "";
+        cInput.onchange = async (e) => {
+          const next = { status: rec.status || "pending", comment: e.target.value };
+          game.attendance[p] = next;
+          await syncAttendanceRowToSupabase(game.id, p, next);
+        };
+        row.appendChild(btns);
+        row.appendChild(cInput);
+        listEl.appendChild(row);
+      });
+
+      const attLines = [`【相模デンジャーズ 出欠確認】`, `日程：${game.date}`, `内容：${game.title}`, `--------------------`];
+      [["出席", groups.attending], ["未定", groups.undecided], ["欠席", groups.absent], ["未回答", groups.pending]].forEach(([lbl, arr]) => {
+        attLines.push(`【${lbl}（${arr.length}名）】` + (arr.length ? "\n" + arr.map((x) => x.comment ? `${x.name}（${x.comment}）` : x.name).join("、") : "なし"));
+      });
+      document.getElementById("attLineOutput").value = attLines.join("\n");
+
+      const orderEl = document.getElementById("orderList");
+      orderEl.innerHTML = "";
+      game.lineup.forEach((slot, idx) => {
+        const row = document.createElement("div");
+        row.className = "order-row";
+        row.innerHTML = `<div class="order-num">${idx + 1}</div>`;
+        const pSel = document.createElement("select");
+        pSel.disabled = !state.isAdmin;
+        pSel.innerHTML = `<option value="">-- 選手を選択 --</option>` + players.map((p) => `<option value="${p}" ${slot.player === p ? "selected" : ""}>${p}</option>`).join("");
+        pSel.onchange = async (e) => { slot.player = e.target.value; render(); await syncGameToSupabase(game); };
+
+        const posSel = document.createElement("select");
+        posSel.disabled = !state.isAdmin;
+        posSel.innerHTML = POSITIONS.map((pos) => `<option value="${pos}" ${slot.pos === pos ? "selected" : ""}>${pos ? "守備：" + pos : "-- 守備 --"}</option>`).join("");
+        posSel.onchange = async (e) => { slot.pos = e.target.value; render(); await syncGameToSupabase(game); };
+
+        row.appendChild(pSel);
+        row.appendChild(posSel);
+        orderEl.appendChild(row);
+      });
+
+      const orderLines = [`【相模デンジャーズ スタメン】`, `日程：${game.date}`, `内容：${game.title}`, `--------------------`];
+      game.lineup.forEach((s, idx) => orderLines.push(`${idx + 1}番 ${s.pos ? "（" + s.pos + "）" : ""} ${s.player || "未定"}`));
+      document.getElementById("orderLineOutput").value = orderLines.join("\n");
+
+      document.getElementById("memberCountLabel").textContent = players.length;
+      const mList = document.getElementById("memberManageList");
+      mList.innerHTML = "";
+      players.forEach((p, idx) => {
+        const r = document.createElement("div");
+        r.className = "member-manage-row";
+        r.innerHTML = `<div>${idx + 1}</div><input class="member-edit-input" value="${p}" disabled /><div></div>`;
+        mList.appendChild(r);
+      });
+
+      const statSel = document.getElementById("statPlayerSelect");
+      statSel.innerHTML = players.map((p) => `<option value="${p}">${p}</option>`).join("");
+      document.getElementById("statGameLabel").textContent = `対象：${game.date}｜${game.title}`;
+
+      const summaries = computeSummaries(players, state.statLogs);
+      document.getElementById("statsTableBody").innerHTML = summaries.map((s) => `
+        <tr>
+          <td>${s.player}</td><td>${s.gamesCount}</td><td>${s.pa}</td><td>${s.ab}</td><td>${s.h}</td>
+          <td>${s.hr}</td><td>${s.rbi}</td><td>${s.sb}</td><td>${formatRate(s.avg)}</td><td>${formatOps(s.ops)}</td>
+        </tr>
+      `).join("");
+
+      const metric = state.activeRankMetric || "ops";
+      const sorted = [...summaries].sort((a, b) => (b[metric] || 0) - (a[metric] || 0));
+      document.getElementById("rankingList").innerHTML = sorted.slice(0, 5).map((item, i) => {
+        const val = metric === "avg" ? formatRate(item.avg) : metric === "ops" ? formatOps(item.ops) : `${item[metric]}${metric === "hr" ? "本" : "盗塁"}`;
+        return `<div class="ranking-item"><span>${i + 1}位 ${item.player}</span><span>${val}</span></div>`;
+      }).join("");
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((b) => (b.onclick = () => switchTab(b.dataset.tab)));
+    document.querySelectorAll(".rank-pill").forEach((b) => (b.onclick = () => { state.activeRankMetric = b.dataset.rank; render(); }));
+    document.getElementById("refreshCloudBtn").onclick = loadFromSupabase;
+    document.getElementById("adminToggleBtn").onclick = toggleAdminMode;
+
+    document.getElementById("addGameBtn").onclick = async () => {
+      if (!state.isAdmin) return;
+      const title = document.getElementById("newGameTitle").value.trim();
+      if (!title) return;
+      const g = {
+        id: "game-" + Date.now(),
+        date: document.getElementById("newGameDate").value || "2027-01-10",
+        title,
+        location: document.getElementById("newGameLocation").value.trim(),
+        deadline: document.getElementById("newGameDeadline").value.trim(),
+        dhMode: "no-dh",
+        attendance: createDefaultAttendance(getPlayers()),
+        lineup: createDefaultLineup("no-dh")
+      };
+      state.games.push(g);
+      state.selectedGameId = g.id;
+      document.getElementById("newGameTitle").value = "";
+      render();
+      await syncGameToSupabase(g);
+    };
+
+    document.getElementById("addMemberBtn").onclick = async () => {
+      if (!state.isAdmin) return;
+      const name = document.getElementById("newMemberName").value.trim();
+      if (!name || state.players.includes(name)) return;
+      state.players.push(name);
+      document.getElementById("newMemberName").value = "";
+      render();
+      await syncPlayersToSupabase();
+    };
+
+    document.getElementById("saveStatBtn").onclick = async () => {
+      if (!state.isAdmin) return;
+      const g = getCurrentGame();
+      const entry = buildStatLog({
+        date: g.date,
+        player: document.getElementById("statPlayerSelect").value,
+        pa: document.getElementById("statPA").value,
+        ab: document.getElementById("statAB").value,
+        h: document.getElementById("statH").value,
+        d2: document.getElementById("stat2B").value,
+        t3: document.getElementById("stat3B").value,
+        hr: document.getElementById("statHR").value,
+        bb: document.getElementById("statBB").value,
+        rbi: document.getElementById("statRBI").value,
+        sb: document.getElementById("statSB").value
+      });
+      state.statLogs.push(entry);
+      render();
+      await syncStatRowsToSupabase([entry]);
+    };
+
+    document.getElementById("importCsvBtn").onclick = async () => {
+      if (!state.isAdmin) return;
+      const raw = document.getElementById("statCsvInput").value.trim();
+      if (!raw) return;
+      const added = [];
+      raw.split(/\r?\n/).forEach((line) => {
+        const cols = line.split(/[,\t]/).map((c) => c.trim());
+        if (cols.length < 3 || cols[1] === "名前") return;
+        const [date, player, pa, ab, h, d2, t3, hr, bb, rbi, sb] = cols;
+        if (!player) return;
+        added.push(buildStatLog({ date: date || getCurrentGame().date, player, pa, ab, h, d2, t3, hr, bb, rbi, sb }));
+      });
+      if (added.length) {
+        state.statLogs.push(...added);
+        render();
+        await syncStatRowsToSupabase(added);
+      }
+    };
+
+    document.getElementById("copyAttBtn").onclick = () => {
+      navigator.clipboard?.writeText(document.getElementById("attLineOutput").value);
+      document.getElementById("attCopyFeedback").textContent = "コピーしました！";
+    };
+    document.getElementById("copyOrderBtn").onclick = () => {
+      navigator.clipboard?.writeText(document.getElementById("orderLineOutput").value);
+      document.getElementById("orderCopyFeedback").textContent = "コピーしました！";
+    };
+    document.getElementById("resetDataBtn").onclick = () => {
+      const keepAdmin = state.isAdmin;
+      state = createDefaultState();
+      state.isAdmin = keepAdmin;
+      saveLocalState();
+      render();
+    };
+
+    render();
+    loadFromSupabase();
+  </script>
+</body>
+</html>
